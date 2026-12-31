@@ -1,0 +1,125 @@
+---
+title: "使用 SA25204162：高维稳健分位数回归"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{使用 SA25204162：高维稳健分位数回归}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE,
+                      fig.width = 6, fig.height = 4)
+```
+
+# 这个包做什么
+
+这是《统计计算》课程期末大作业的 R 包 `SA25204162`。包里的方法来自我目前的研究方向——高维稳健分位数回归：在高维线性模型下做 $\ell_1$ 惩罚分位数回归，处理样本污染
+（尤其是坏杠杆点），并给出除偏推断。
+
+包中可以直接调用的函数有：
+
+- `qr_fista()`：FISTA 求解 $\ell_1$ 惩罚分位数回归（R 实现），支持观测权重；
+- `qr_fista_cpp()`：同一算法的 Rcpp 版本；
+- `qr_bic()`：在 $\lambda$ 网格上用 BIC 选择惩罚参数；
+- `qr_simulate()`：按我目前研究方向的设定生成模拟数据；
+- `flag_leverage()`：杠杆点筛查；
+- `qr_robust()`：两阶段稳健化估计；
+- `qr_debias()`：一步除偏估计与标准误（需要 `glmnet` 包）。
+
+下面用一个小的模拟数据依次演示。
+
+```{r}
+library(SA25204162)
+set.seed(2026)
+dat <- qr_simulate(n = 100, p = 20, s = 3)
+str(dat, max.level = 1)
+```
+
+## 1. 惩罚分位数回归：`qr_fista()` 与 `qr_fista_cpp()`
+
+`qr_fista()` 用卷积平滑把不可微的检查损失变光滑，再用 FISTA（加速的近端梯度法）
+求解；`qr_fista_cpp()` 是同一算法用 C++ 重写的版本，两者应给出相同的结果。
+
+```{r}
+b_r <- qr_fista(dat$X, dat$y, tau = 0.5, lambda = 0.05)
+b_cpp <- qr_fista_cpp(dat$X, dat$y, 0.5, 0.05)
+max(abs(b_r - b_cpp))
+sum(b_r != 0)
+```
+
+两个版本的输出一致（差别只在数值误差量级）。实际使用时建议用 Rcpp 版本，速度更快。
+
+## 2. 用 BIC 选 $\lambda$：`qr_bic()`
+
+`qr_bic()` 在若干候选 $\lambda = c \lambda_{\max}$ 上拟合，用分位数回归的 BIC 选出最好的那个：
+
+```{r}
+fit <- qr_bic(dat$X, dat$y, tau = 0.5)
+fit$lambda
+fit$bic
+sum(fit$beta != 0)
+```
+
+选出来的非零系数个数接近真实的稀疏度 $s = 3$（有限样本下有偏差，见研究中的模拟）。
+
+## 3. 两阶段稳健化：`flag_leverage()` 与 `qr_robust()`
+
+坏杠杆点会同时远离设计矩阵中心和回归面。先用 `flag_leverage()` 在每一列上做
+MAD 标准化，超过阈值的观测比例如果超过 `cut`，再用随机子集 + C-steps 找出干净子集，
+在干净子集上重新选 $\lambda$。
+
+```{r}
+set.seed(7)
+dclean <- qr_simulate(n = 80, p = 15, s = 3)
+dlev <- qr_simulate(n = 80, p = 15, s = 3, contamination = "x", eps = 0.1)
+flag_leverage(dlev$X)$frac
+l2 <- function(b, bt) sqrt(sum((b - bt)^2))
+b0 <- qr_bic(dlev$X, dlev$y, tau = 0.5)$beta
+b1 <- qr_robust(dlev$X, dlev$y, tau = 0.5, B = 3, cvec = c(0.1, 0.2),
+                cvec_trim = c(0.15, 0.3))
+c(plain = l2(b0, dlev$beta), robust = l2(b1, dlev$beta))
+```
+
+## 4. 除偏推断：`qr_debias()`
+
+惩罚项会带来偏差，`qr_debias()` 按我目前研究方向的做法，用 nodewise lasso 估计精度矩阵的一行，
+再做一步投影修正：
+
+```{r, eval = requireNamespace("glmnet", quietly = TRUE)}
+set.seed(2026)
+dat <- qr_simulate(n = 80, p = 6, s = 2)
+fit <- qr_bic(dat$X, dat$y, tau = 0.5, cvec = c(0.1, 0.2))
+db <- qr_debias(dat$X, dat$y, fit$beta, tau = 0.5, jset = dat$idx)
+db
+```
+
+## 5. 和已有实现比较
+
+- 与 `quantreg::rq()` 相比：`rq` 只求无惩罚的分位数回归，并且能给出精确解；
+  本包的 `qr_fista()` 多了 $\ell_1$ 惩罚、支持权重，可以用在 $p > n$ 的高维情形。
+- 与 `quantreg::rq.fit.lasso` 相比：后者基于单纯形/内点法求解带惩罚问题；
+  我们的 FISTA 每次只做一次矩阵乘法，结构简单、容易加权重与两阶段稳健化，
+  代价是需要选平滑带宽 $h$ 和迭代步数。
+- 与 `glmnet` 比较：`glmnet` 的 `quantile` 损失也做惩罚分位数回归；
+  本包的重点是配套的稳健化与除偏步骤，而不是单纯做一个新的 lasso 求解器。
+
+```{r, eval = requireNamespace("quantreg", quietly = TRUE)}
+set.seed(1)
+X <- matrix(rnorm(200 * 5), 200, 5)
+y <- X[, 1] + rnorm(200)
+t1 <- system.time(b1 <- qr_fista(X, y, tau = 0.5, lambda = 1e-4))[["elapsed"]]
+t2 <- system.time(b2 <- quantreg::rq(y ~ X, tau = 0.5))[["elapsed"]]
+c(qr_fista = t1, rq = t2)
+max(abs(as.numeric(b1) - as.numeric(stats::coef(b2)[-1])))
+```
+
+上面的比较只是示意：$\lambda$ 很小时 `qr_fista` 的估计应当接近 `rq` 的精确解，
+而速度取决于维度和停止准则。
+
+## 6. 函数与依赖
+
+- 纯 R 实现：`qr_fista()`、`qr_bic()`、`flag_leverage()`、`qr_robust()`、
+  `qr_simulate()`；
+- C++ 实现：`qr_fista_cpp()`（Rcpp）；
+- 可选依赖：`glmnet`（`qr_debias()`）、`quantreg`（上面的对照示例）。

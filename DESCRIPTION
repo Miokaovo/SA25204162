@@ -1,0 +1,23 @@
+Package: SA25204162
+Type: Package
+Title: Robust High-Dimensional Quantile Regression Tools
+Version: 0.1.0
+Authors@R: person("Zixuan", "Li", email = "2145132195@qq.com", role = c("aut", "cre"))
+Description: Implements methods for high-dimensional quantile regression with
+    a focus on robustness: penalized quantile regression by FISTA with
+    convolution smoothing (pure R and Rcpp versions), BIC selection of the
+    penalty, a two-stage robustification procedure that screens and trims
+    leverage points, one-step debiased inference based on nodewise lasso, and
+    a data generator for the simulation designs used in the author's current research.
+License: MIT + file LICENSE
+Encoding: UTF-8
+Depends: R (>= 4.0.0)
+Imports: Rcpp, stats
+LinkingTo: Rcpp
+Suggests: knitr, rmarkdown, testthat (>= 3.0.0), boot, bootstrap, DAAG,
+        nloptr, microbenchmark, glmnet, quantreg
+VignetteBuilder: knitr
+Config/testthat/edition: 3
+Config/roxygen2/version: 8.1.0
+URL: https://github.com/Miokaovo/SA25204162
+BugReports: https://github.com/Miokaovo/SA25204162/issues

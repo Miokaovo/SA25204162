@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+
+<html>
+
+<head>
+
+<meta charset="utf-8" />
+<meta name="generator" content="pandoc" />
+<meta http-equiv="X-UA-Compatible" content="IE=EDGE" />
+
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+
+
+
+<title>使用 SA25204162：高维稳健分位数回归</title>
+
+<script>// Pandoc 2.9 adds attributes on both header and div. We remove the former (to
+// be compatible with the behavior of Pandoc < 2.8).
+document.addEventListener('DOMContentLoaded', function(e) {
+  var hs = document.querySelectorAll("div.section[class*='level'] > :first-child");
+  var i, h, a;
+  for (i = 0; i < hs.length; i++) {
+    h = hs[i];
+    if (!/^h[1-6]$/i.test(h.tagName)) continue;  // it should be a header h1-h6
+    a = h.attributes;
+    while (a.length > 0) h.removeAttribute(a[0].name);
+  }
+});
+</script>
+
+<style type="text/css">
+code{white-space: pre-wrap;}
+span.smallcaps{font-variant: small-caps;}
+span.underline{text-decoration: underline;}
+div.column{display: inline-block; vertical-align: top; width: 50%;}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+</style>
+
+
+
+<style type="text/css">
+code {
+white-space: pre;
+}
+.sourceCode {
+overflow: visible;
+}
+</style>
+<style type="text/css" data-origin="pandoc">
+html { -webkit-text-size-adjust: 100%; }
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+{ counter-reset: source-line 0; }
+pre.numberSource code > span
+{ position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+{ content: counter(source-line);
+position: relative; left: -1em; text-align: right; vertical-align: baseline;
+border: none; display: inline-block;
+-webkit-touch-callout: none; -webkit-user-select: none;
+-khtml-user-select: none; -moz-user-select: none;
+-ms-user-select: none; user-select: none;
+padding: 0 4px; width: 4em;
+color: #aaaaaa;
+}
+pre.numberSource { margin-left: 3em; border-left: 1px solid #aaaaaa; padding-left: 4px; }
+div.sourceCode
+{ }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
+code span.al { color: #ff0000; font-weight: bold; } 
+code span.an { color: #60a0b0; font-weight: bold; font-style: italic; } 
+code span.at { color: #7d9029; } 
+code span.bn { color: #40a070; } 
+code span.bu { color: #008000; } 
+code span.cf { color: #007020; font-weight: bold; } 
+code span.ch { color: #4070a0; } 
+code span.cn { color: #880000; } 
+code span.co { color: #60a0b0; font-style: italic; } 
+code span.cv { color: #60a0b0; font-weight: bold; font-style: italic; } 
+code span.do { color: #ba2121; font-style: italic; } 
+code span.dt { color: #902000; } 
+code span.dv { color: #40a070; } 
+code span.er { color: #ff0000; font-weight: bold; } 
+code span.ex { } 
+code span.fl { color: #40a070; } 
+code span.fu { color: #06287e; } 
+code span.im { color: #008000; font-weight: bold; } 
+code span.in { color: #60a0b0; font-weight: bold; font-style: italic; } 
+code span.kw { color: #007020; font-weight: bold; } 
+code span.op { color: #666666; } 
+code span.ot { color: #007020; } 
+code span.pp { color: #bc7a00; } 
+code span.sc { color: #4070a0; } 
+code span.ss { color: #bb6688; } 
+code span.st { color: #4070a0; } 
+code span.va { color: #19177c; } 
+code span.vs { color: #4070a0; } 
+code span.wa { color: #60a0b0; font-weight: bold; font-style: italic; } 
+</style>
+<script>
+// apply pandoc div.sourceCode style to pre.sourceCode instead
+(function() {
+  var sheets = document.styleSheets;
+  for (var i = 0; i < sheets.length; i++) {
+    if (sheets[i].ownerNode.dataset["origin"] !== "pandoc") continue;
+    try { var rules = sheets[i].cssRules; } catch (e) { continue; }
+    var j = 0;
+    while (j < rules.length) {
+      var rule = rules[j];
+      // check if there is a div.sourceCode rule
+      if (rule.type !== rule.STYLE_RULE || rule.selectorText !== "div.sourceCode") {
+        j++;
+        continue;
+      }
+      var style = rule.style.cssText;
+      // check if color or background-color is set
+      if (rule.style.color === '' && rule.style.backgroundColor === '') {
+        j++;
+        continue;
+      }
+      // replace div.sourceCode by a pre.sourceCode rule
+      sheets[i].deleteRule(j);
+      sheets[i].insertRule('pre.sourceCode{' + style + '}', j);
+    }
+  }
+})();
+</script>
+
+
+
+
+<style type="text/css">body {
+background-color: #fff;
+margin: 1em auto;
+max-width: 700px;
+overflow: visible;
+padding-left: 2em;
+padding-right: 2em;
+font-family: "Open Sans", "Helvetica Neue", Helvetica, Arial, sans-serif;
+font-size: 14px;
+line-height: 1.35;
+}
+#TOC {
+clear: both;
+margin: 0 0 10px 10px;
+padding: 4px;
+width: 400px;
+border: 1px solid #CCCCCC;
+border-radius: 5px;
+background-color: #f6f6f6;
+font-size: 13px;
+line-height: 1.3;
+}
+#TOC .toctitle {
+font-weight: bold;
+font-size: 15px;
+margin-left: 5px;
+}
+#TOC ul {
+padding-left: 40px;
+margin-left: -1.5em;
+margin-top: 5px;
+margin-bottom: 5px;
+}
+#TOC ul ul {
+margin-left: -2em;
+}
+#TOC li {
+line-height: 16px;
+}
+table {
+margin: 1em auto;
+border-width: 1px;
+border-color: #DDDDDD;
+border-style: outset;
+border-collapse: collapse;
+}
+table th {
+border-width: 2px;
+padding: 5px;
+border-style: inset;
+}
+table td {
+border-width: 1px;
+border-style: inset;
+line-height: 18px;
+padding: 5px 5px;
+}
+table, table th, table td {
+border-left-style: none;
+border-right-style: none;
+}
+table thead, table tr.even {
+background-color: #f7f7f7;
+}
+p {
+margin: 0.5em 0;
+}
+blockquote {
+background-color: #f6f6f6;
+padding: 0.25em 0.75em;
+}
+hr {
+border-style: solid;
+border: none;
+border-top: 1px solid #777;
+margin: 28px 0;
+}
+dl {
+margin-left: 0;
+}
+dl dd {
+margin-bottom: 13px;
+margin-left: 13px;
+}
+dl dt {
+font-weight: bold;
+}
+ul {
+margin-top: 0;
+}
+ul li {
+list-style: circle outside;
+}
+ul ul {
+margin-bottom: 0;
+}
+pre, code {
+background-color: #f7f7f7;
+border-radius: 3px;
+color: #333;
+white-space: pre-wrap; 
+}
+pre {
+border-radius: 3px;
+margin: 5px 0px 10px 0px;
+padding: 10px;
+}
+pre:not([class]) {
+background-color: #f7f7f7;
+}
+code {
+font-family: Consolas, Monaco, 'Courier New', monospace;
+font-size: 85%;
+}
+p > code, li > code {
+padding: 2px 0px;
+}
+div.figure {
+text-align: center;
+}
+img {
+background-color: #FFFFFF;
+padding: 2px;
+border: 1px solid #DDDDDD;
+border-radius: 3px;
+border: 1px solid #CCCCCC;
+margin: 0 5px;
+}
+h1 {
+margin-top: 0;
+font-size: 35px;
+line-height: 40px;
+}
+h2 {
+border-bottom: 4px solid #f7f7f7;
+padding-top: 10px;
+padding-bottom: 2px;
+font-size: 145%;
+}
+h3 {
+border-bottom: 2px solid #f7f7f7;
+padding-top: 10px;
+font-size: 120%;
+}
+h4 {
+border-bottom: 1px solid #f7f7f7;
+margin-left: 8px;
+font-size: 105%;
+}
+h5, h6 {
+border-bottom: 1px solid #ccc;
+font-size: 105%;
+}
+a {
+color: #0033dd;
+text-decoration: none;
+}
+a:hover {
+color: #6666ff; }
+a:visited {
+color: #800080; }
+a:visited:hover {
+color: #BB00BB; }
+a[href^="http:"] {
+text-decoration: underline; }
+a[href^="https:"] {
+text-decoration: underline; }
+
+code > span.kw { color: #555; font-weight: bold; } 
+code > span.dt { color: #902000; } 
+code > span.dv { color: #40a070; } 
+code > span.bn { color: #d14; } 
+code > span.fl { color: #d14; } 
+code > span.ch { color: #d14; } 
+code > span.st { color: #d14; } 
+code > span.co { color: #888888; font-style: italic; } 
+code > span.ot { color: #007020; } 
+code > span.al { color: #ff0000; font-weight: bold; } 
+code > span.fu { color: #900; font-weight: bold; } 
+code > span.er { color: #a61717; background-color: #e3d2d2; } 
+</style>
+
+
+
+
+</head>
+
+<body>
+
+
+
+
+<h1 class="title toc-ignore">使用 SA25204162：高维稳健分位数回归</h1>
+
+
+
+<div id="这个包做什么" class="section level1">
+<h1>这个包做什么</h1>
+<p>这是《统计计算》课程期末大作业的 R 包
+<code>SA25204162</code>。包里的方法来自我目前的研究方向——高维稳健分位数回归：在高维线性模型下做
+<span class="math inline">\(\ell_1\)</span> 惩罚分位数回归，处理样本污染
+（尤其是坏杠杆点），并给出除偏推断。</p>
+<p>包中可以直接调用的函数有：</p>
+<ul>
+<li><code>qr_fista()</code>：FISTA 求解 <span class="math inline">\(\ell_1\)</span> 惩罚分位数回归（R
+实现），支持观测权重；</li>
+<li><code>qr_fista_cpp()</code>：同一算法的 Rcpp 版本；</li>
+<li><code>qr_bic()</code>：在 <span class="math inline">\(\lambda\)</span> 网格上用 BIC 选择惩罚参数；</li>
+<li><code>qr_simulate()</code>：按我目前研究方向的设定生成模拟数据；</li>
+<li><code>flag_leverage()</code>：杠杆点筛查；</li>
+<li><code>qr_robust()</code>：两阶段稳健化估计；</li>
+<li><code>qr_debias()</code>：一步除偏估计与标准误（需要
+<code>glmnet</code> 包）。</li>
+</ul>
+<p>下面用一个小的模拟数据依次演示。</p>
+<div class="sourceCode" id="cb1"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb1-1"><a href="#cb1-1" tabindex="-1"></a><span class="fu">library</span>(SA25204162)</span>
+<span id="cb1-2"><a href="#cb1-2" tabindex="-1"></a><span class="fu">set.seed</span>(<span class="dv">2026</span>)</span>
+<span id="cb1-3"><a href="#cb1-3" tabindex="-1"></a>dat <span class="ot">&lt;-</span> <span class="fu">qr_simulate</span>(<span class="at">n =</span> <span class="dv">100</span>, <span class="at">p =</span> <span class="dv">20</span>, <span class="at">s =</span> <span class="dv">3</span>)</span>
+<span id="cb1-4"><a href="#cb1-4" tabindex="-1"></a><span class="fu">str</span>(dat, <span class="at">max.level =</span> <span class="dv">1</span>)</span></code></pre></div>
+<pre><code>## List of 4
+##  $ X   : num [1:100, 1:20] 0.5206 -1.0797 0.1392 -0.0847 -0.6666 ...
+##  $ y   : num [1:100] -0.358 1.36 -0.923 -4.088 0.846 ...
+##  $ beta: num [1:20] 0 1.23 0 0 0 ...
+##  $ idx : int [1:3] 15 2 9</code></pre>
+<div id="惩罚分位数回归qr_fista-与-qr_fista_cpp" class="section level2">
+<h2>1. 惩罚分位数回归：<code>qr_fista()</code> 与
+<code>qr_fista_cpp()</code></h2>
+<p><code>qr_fista()</code> 用卷积平滑把不可微的检查损失变光滑，再用
+FISTA（加速的近端梯度法） 求解；<code>qr_fista_cpp()</code> 是同一算法用
+C++ 重写的版本，两者应给出相同的结果。</p>
+<div class="sourceCode" id="cb3"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb3-1"><a href="#cb3-1" tabindex="-1"></a>b_r <span class="ot">&lt;-</span> <span class="fu">qr_fista</span>(dat<span class="sc">$</span>X, dat<span class="sc">$</span>y, <span class="at">tau =</span> <span class="fl">0.5</span>, <span class="at">lambda =</span> <span class="fl">0.05</span>)</span>
+<span id="cb3-2"><a href="#cb3-2" tabindex="-1"></a>b_cpp <span class="ot">&lt;-</span> <span class="fu">qr_fista_cpp</span>(dat<span class="sc">$</span>X, dat<span class="sc">$</span>y, <span class="fl">0.5</span>, <span class="fl">0.05</span>)</span>
+<span id="cb3-3"><a href="#cb3-3" tabindex="-1"></a><span class="fu">max</span>(<span class="fu">abs</span>(b_r <span class="sc">-</span> b_cpp))</span></code></pre></div>
+<pre><code>## [1] 9.715076e-13</code></pre>
+<div class="sourceCode" id="cb5"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb5-1"><a href="#cb5-1" tabindex="-1"></a><span class="fu">sum</span>(b_r <span class="sc">!=</span> <span class="dv">0</span>)</span></code></pre></div>
+<pre><code>## [1] 8</code></pre>
+<p>两个版本的输出一致（差别只在数值误差量级）。实际使用时建议用 Rcpp
+版本，速度更快。</p>
+</div>
+<div id="用-bic-选-lambdaqr_bic" class="section level2">
+<h2>2. 用 BIC 选 <span class="math inline">\(\lambda\)</span>：<code>qr_bic()</code></h2>
+<p><code>qr_bic()</code> 在若干候选 <span class="math inline">\(\lambda
+= c \lambda_{\max}\)</span> 上拟合，用分位数回归的 BIC
+选出最好的那个：</p>
+<div class="sourceCode" id="cb7"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb7-1"><a href="#cb7-1" tabindex="-1"></a>fit <span class="ot">&lt;-</span> <span class="fu">qr_bic</span>(dat<span class="sc">$</span>X, dat<span class="sc">$</span>y, <span class="at">tau =</span> <span class="fl">0.5</span>)</span>
+<span id="cb7-2"><a href="#cb7-2" tabindex="-1"></a>fit<span class="sc">$</span>lambda</span></code></pre></div>
+<pre><code>## [1] 0.05868631</code></pre>
+<div class="sourceCode" id="cb9"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb9-1"><a href="#cb9-1" tabindex="-1"></a>fit<span class="sc">$</span>bic</span></code></pre></div>
+<pre><code>## [1] -0.8050626</code></pre>
+<div class="sourceCode" id="cb11"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb11-1"><a href="#cb11-1" tabindex="-1"></a><span class="fu">sum</span>(fit<span class="sc">$</span>beta <span class="sc">!=</span> <span class="dv">0</span>)</span></code></pre></div>
+<pre><code>## [1] 5</code></pre>
+<p>选出来的非零系数个数接近真实的稀疏度 <span class="math inline">\(s =
+3\)</span>（有限样本下有偏差，见研究中的模拟）。</p>
+</div>
+<div id="两阶段稳健化flag_leverage-与-qr_robust" class="section level2">
+<h2>3. 两阶段稳健化：<code>flag_leverage()</code> 与
+<code>qr_robust()</code></h2>
+<p>坏杠杆点会同时远离设计矩阵中心和回归面。先用
+<code>flag_leverage()</code> 在每一列上做 MAD
+标准化，超过阈值的观测比例如果超过 <code>cut</code>，再用随机子集 +
+C-steps 找出干净子集， 在干净子集上重新选 <span class="math inline">\(\lambda\)</span>。</p>
+<div class="sourceCode" id="cb13"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb13-1"><a href="#cb13-1" tabindex="-1"></a><span class="fu">set.seed</span>(<span class="dv">7</span>)</span>
+<span id="cb13-2"><a href="#cb13-2" tabindex="-1"></a>dclean <span class="ot">&lt;-</span> <span class="fu">qr_simulate</span>(<span class="at">n =</span> <span class="dv">80</span>, <span class="at">p =</span> <span class="dv">15</span>, <span class="at">s =</span> <span class="dv">3</span>)</span>
+<span id="cb13-3"><a href="#cb13-3" tabindex="-1"></a>dlev <span class="ot">&lt;-</span> <span class="fu">qr_simulate</span>(<span class="at">n =</span> <span class="dv">80</span>, <span class="at">p =</span> <span class="dv">15</span>, <span class="at">s =</span> <span class="dv">3</span>, <span class="at">contamination =</span> <span class="st">&quot;x&quot;</span>, <span class="at">eps =</span> <span class="fl">0.1</span>)</span>
+<span id="cb13-4"><a href="#cb13-4" tabindex="-1"></a><span class="fu">flag_leverage</span>(dlev<span class="sc">$</span>X)<span class="sc">$</span>frac</span></code></pre></div>
+<pre><code>## [1] 0.1125</code></pre>
+<div class="sourceCode" id="cb15"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb15-1"><a href="#cb15-1" tabindex="-1"></a>l2 <span class="ot">&lt;-</span> <span class="cf">function</span>(b, bt) <span class="fu">sqrt</span>(<span class="fu">sum</span>((b <span class="sc">-</span> bt)<span class="sc">^</span><span class="dv">2</span>))</span>
+<span id="cb15-2"><a href="#cb15-2" tabindex="-1"></a>b0 <span class="ot">&lt;-</span> <span class="fu">qr_bic</span>(dlev<span class="sc">$</span>X, dlev<span class="sc">$</span>y, <span class="at">tau =</span> <span class="fl">0.5</span>)<span class="sc">$</span>beta</span>
+<span id="cb15-3"><a href="#cb15-3" tabindex="-1"></a>b1 <span class="ot">&lt;-</span> <span class="fu">qr_robust</span>(dlev<span class="sc">$</span>X, dlev<span class="sc">$</span>y, <span class="at">tau =</span> <span class="fl">0.5</span>, <span class="at">B =</span> <span class="dv">3</span>, <span class="at">cvec =</span> <span class="fu">c</span>(<span class="fl">0.1</span>, <span class="fl">0.2</span>),</span>
+<span id="cb15-4"><a href="#cb15-4" tabindex="-1"></a>                <span class="at">cvec_trim =</span> <span class="fu">c</span>(<span class="fl">0.15</span>, <span class="fl">0.3</span>))</span>
+<span id="cb15-5"><a href="#cb15-5" tabindex="-1"></a><span class="fu">c</span>(<span class="at">plain =</span> <span class="fu">l2</span>(b0, dlev<span class="sc">$</span>beta), <span class="at">robust =</span> <span class="fu">l2</span>(b1, dlev<span class="sc">$</span>beta))</span></code></pre></div>
+<pre><code>##     plain    robust 
+## 1.5067822 0.7472764</code></pre>
+</div>
+<div id="除偏推断qr_debias" class="section level2">
+<h2>4. 除偏推断：<code>qr_debias()</code></h2>
+<p>惩罚项会带来偏差，<code>qr_debias()</code> 按我目前研究方向的做法，用
+nodewise lasso 估计精度矩阵的一行， 再做一步投影修正：</p>
+<div class="sourceCode" id="cb17"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb17-1"><a href="#cb17-1" tabindex="-1"></a><span class="fu">set.seed</span>(<span class="dv">2026</span>)</span>
+<span id="cb17-2"><a href="#cb17-2" tabindex="-1"></a>dat <span class="ot">&lt;-</span> <span class="fu">qr_simulate</span>(<span class="at">n =</span> <span class="dv">80</span>, <span class="at">p =</span> <span class="dv">6</span>, <span class="at">s =</span> <span class="dv">2</span>)</span>
+<span id="cb17-3"><a href="#cb17-3" tabindex="-1"></a>fit <span class="ot">&lt;-</span> <span class="fu">qr_bic</span>(dat<span class="sc">$</span>X, dat<span class="sc">$</span>y, <span class="at">tau =</span> <span class="fl">0.5</span>, <span class="at">cvec =</span> <span class="fu">c</span>(<span class="fl">0.1</span>, <span class="fl">0.2</span>))</span>
+<span id="cb17-4"><a href="#cb17-4" tabindex="-1"></a>db <span class="ot">&lt;-</span> <span class="fu">qr_debias</span>(dat<span class="sc">$</span>X, dat<span class="sc">$</span>y, fit<span class="sc">$</span>beta, <span class="at">tau =</span> <span class="fl">0.5</span>, <span class="at">jset =</span> dat<span class="sc">$</span>idx)</span>
+<span id="cb17-5"><a href="#cb17-5" tabindex="-1"></a>db</span></code></pre></div>
+<pre><code>##      j  beta_hat beta_debias        se
+## [1,] 1 0.8667099    1.068942 0.1748287
+## [2,] 5 1.0755764    1.176171 0.1878452</code></pre>
+</div>
+<div id="和已有实现比较" class="section level2">
+<h2>5. 和已有实现比较</h2>
+<ul>
+<li>与 <code>quantreg::rq()</code> 相比：<code>rq</code>
+只求无惩罚的分位数回归，并且能给出精确解； 本包的
+<code>qr_fista()</code> 多了 <span class="math inline">\(\ell_1\)</span>
+惩罚、支持权重，可以用在 <span class="math inline">\(p &gt; n\)</span>
+的高维情形。</li>
+<li>与 <code>quantreg::rq.fit.lasso</code>
+相比：后者基于单纯形/内点法求解带惩罚问题； 我们的 FISTA
+每次只做一次矩阵乘法，结构简单、容易加权重与两阶段稳健化，
+代价是需要选平滑带宽 <span class="math inline">\(h\)</span>
+和迭代步数。</li>
+<li>与 <code>glmnet</code> 比较：<code>glmnet</code> 的
+<code>quantile</code> 损失也做惩罚分位数回归；
+本包的重点是配套的稳健化与除偏步骤，而不是单纯做一个新的 lasso
+求解器。</li>
+</ul>
+<div class="sourceCode" id="cb19"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb19-1"><a href="#cb19-1" tabindex="-1"></a><span class="fu">set.seed</span>(<span class="dv">1</span>)</span>
+<span id="cb19-2"><a href="#cb19-2" tabindex="-1"></a>X <span class="ot">&lt;-</span> <span class="fu">matrix</span>(<span class="fu">rnorm</span>(<span class="dv">200</span> <span class="sc">*</span> <span class="dv">5</span>), <span class="dv">200</span>, <span class="dv">5</span>)</span>
+<span id="cb19-3"><a href="#cb19-3" tabindex="-1"></a>y <span class="ot">&lt;-</span> X[, <span class="dv">1</span>] <span class="sc">+</span> <span class="fu">rnorm</span>(<span class="dv">200</span>)</span>
+<span id="cb19-4"><a href="#cb19-4" tabindex="-1"></a>t1 <span class="ot">&lt;-</span> <span class="fu">system.time</span>(b1 <span class="ot">&lt;-</span> <span class="fu">qr_fista</span>(X, y, <span class="at">tau =</span> <span class="fl">0.5</span>, <span class="at">lambda =</span> <span class="fl">1e-4</span>))[[<span class="st">&quot;elapsed&quot;</span>]]</span>
+<span id="cb19-5"><a href="#cb19-5" tabindex="-1"></a>t2 <span class="ot">&lt;-</span> <span class="fu">system.time</span>(b2 <span class="ot">&lt;-</span> quantreg<span class="sc">::</span><span class="fu">rq</span>(y <span class="sc">~</span> X, <span class="at">tau =</span> <span class="fl">0.5</span>))[[<span class="st">&quot;elapsed&quot;</span>]]</span>
+<span id="cb19-6"><a href="#cb19-6" tabindex="-1"></a><span class="fu">c</span>(<span class="at">qr_fista =</span> t1, <span class="at">rq =</span> t2)</span></code></pre></div>
+<pre><code>## qr_fista       rq 
+##        0        0</code></pre>
+<div class="sourceCode" id="cb21"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb21-1"><a href="#cb21-1" tabindex="-1"></a><span class="fu">max</span>(<span class="fu">abs</span>(<span class="fu">as.numeric</span>(b1) <span class="sc">-</span> <span class="fu">as.numeric</span>(stats<span class="sc">::</span><span class="fu">coef</span>(b2)[<span class="sc">-</span><span class="dv">1</span>])))</span></code></pre></div>
+<pre><code>## [1] 0.03374211</code></pre>
+<p>上面的比较只是示意：<span class="math inline">\(\lambda\)</span>
+很小时 <code>qr_fista</code> 的估计应当接近 <code>rq</code> 的精确解，
+而速度取决于维度和停止准则。</p>
+</div>
+<div id="函数与依赖" class="section level2">
+<h2>6. 函数与依赖</h2>
+<ul>
+<li>纯 R
+实现：<code>qr_fista()</code>、<code>qr_bic()</code>、<code>flag_leverage()</code>、<code>qr_robust()</code>、
+<code>qr_simulate()</code>；</li>
+<li>C++ 实现：<code>qr_fista_cpp()</code>（Rcpp）；</li>
+<li>可选依赖：<code>glmnet</code>（<code>qr_debias()</code>）、<code>quantreg</code>（上面的对照示例）。</li>
+</ul>
+</div>
+</div>
+
+
+
+<!-- code folding -->
+
+
+<!-- dynamically load mathjax for compatibility with self-contained -->
+<script>
+  (function () {
+    var script = document.createElement("script");
+    script.type = "text/javascript";
+    script.src  = "https://mathjax.rstudio.com/latest/MathJax.js?config=TeX-AMS-MML_HTMLorMML";
+    document.getElementsByTagName("head")[0].appendChild(script);
+  })();
+</script>
+
+</body>
+</html>
