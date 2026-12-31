@@ -39,11 +39,10 @@ NumericVector qr_fista_cpp(NumericMatrix X, NumericVector y, double tau = 0.5,
   NumericVector u(p);
   double lmax = 0.0;
   for (int it = 0; it < 40; ++it) {
-    NumericVector tmp(n);
-    for (int i = 0; i < n; ++i) {
-      double s = 0.0;
-      for (int j = 0; j < p; ++j) s += X(i, j) * v[j];
-      tmp[i] = s;
+    NumericVector tmp(n, 0.0);
+    for (int j = 0; j < p; ++j) {
+      double vj = v[j];
+      for (int i = 0; i < n; ++i) tmp[i] += X(i, j) * vj;
     }
     double q = 0.0;
     for (int i = 0; i < n; ++i) q += tmp[i] * tmp[i];
@@ -65,21 +64,21 @@ NumericVector qr_fista_cpp(NumericMatrix X, NumericVector y, double tau = 0.5,
   }
   double step = 1.0 / L;
 
-  NumericVector b(p, 0.0), z(p, 0.0), bn(p), mu(n), g(p);
+  NumericVector b(p, 0.0), z(p, 0.0), bn(p), mu(n), g(p), pr(n);
   double t = 1.0;
   for (int it = 0; it < iter; ++it) {
+    for (int i = 0; i < n; ++i) mu[i] = 0.0;
+    for (int j = 0; j < p; ++j) {
+      double zj = z[j];
+      for (int i = 0; i < n; ++i) mu[i] += X(i, j) * zj;
+    }
     for (int i = 0; i < n; ++i) {
-      double s = 0.0;
-      for (int j = 0; j < p; ++j) s += X(i, j) * z[j];
-      mu[i] = s;
+      double d = (mu[i] - y[i]) / h;
+      pr[i] = 1.0 / (1.0 + std::exp(d));
     }
     for (int j = 0; j < p; ++j) {
       double s = 0.0;
-      for (int i = 0; i < n; ++i) {
-        double d = (mu[i] - y[i]) / h;
-        double pr = 1.0 / (1.0 + std::exp(d));
-        s += X(i, j) * (tau - pr);
-      }
+      for (int i = 0; i < n; ++i) s += X(i, j) * (tau - pr[i]);
       g[j] = s / (double) n;
     }
     for (int j = 0; j < p; ++j) {

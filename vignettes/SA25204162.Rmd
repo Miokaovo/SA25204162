@@ -96,26 +96,82 @@ db
 
 ## 5. 和已有实现比较
 
-- 与 `quantreg::rq()` 相比：`rq` 只求无惩罚的分位数回归，并且能给出精确解；
-  本包的 `qr_fista()` 多了 $\ell_1$ 惩罚、支持权重，可以用在 $p > n$ 的高维情形。
-- 与 `quantreg::rq.fit.lasso` 相比：后者基于单纯形/内点法求解带惩罚问题；
-  我们的 FISTA 每次只做一次矩阵乘法，结构简单、容易加权重与两阶段稳健化，
-  代价是需要选平滑带宽 $h$ 和迭代步数。
-- 与 `glmnet` 比较：`glmnet` 的 `quantile` 损失也做惩罚分位数回归；
-  本包的重点是配套的稳健化与除偏步骤，而不是单纯做一个新的 lasso 求解器。
+本包的函数在已有 R 包里也有对应或相近的实现，但定位不同：
 
-```{r, eval = requireNamespace("quantreg", quietly = TRUE)}
+- `quantreg::rq()`：逐点、无惩罚的分位数回归，内点法/单纯形法求精确解；
+- `quantreg::rq.fit.lasso()`：带 $\ell_1$ 惩罚的分位数回归，同样求精确解；
+- `qrcm`：把系数 $\beta(q)$ 建模为 $q$ 的函数并同时估计，是另一类模型；
+- `robustbase`、`MASS::rlm`：稳健均值回归，不是分位数回归。
+
+本包与它们的不同：
+
+- `qr_fista()` / `qr_fista_cpp()`：用 FISTA + 卷积平滑求 $\ell_1$ 惩罚分位数回归，
+  结构简单、支持观测权重，可以直接接后面的两阶段稳健化；
+- `qr_robust()`：两阶段稳健化（杠杆点筛查 + 截尾 C-steps）；
+- `qr_debias()`：一步去偏推断（nodewise lasso）。
+
+### 5.1 惩罚尺度的对齐
+
+`rq.fit.lasso()` 的目标是 $\sum_i \rho_\tau(r_i) + \frac{\lambda}{2}\sum_j|\beta_j|$
+（实现上把惩罚写成一行 $\tau=0.5$ 的附加观测），而本包是
+$\frac1n\sum_i \rho_\tau(r_i) + \lambda\sum_j|\beta_j|$。
+因此同一 $\lambda$ 下，传给 `rq.fit.lasso()` 的 lambda 要取 $2n\lambda$。
+另外它的标量 lambda 把第一列当作截距、不惩罚；这里的 $X$ 没有截距，要传长度为 $p$ 的向量。
+
+### 5.2 速度
+
+```{r, eval = requireNamespace("quantreg", quietly = TRUE) && requireNamespace("microbenchmark", quietly = TRUE)}
 set.seed(1)
-X <- matrix(rnorm(200 * 5), 200, 5)
-y <- X[, 1] + rnorm(200)
-t1 <- system.time(b1 <- qr_fista(X, y, tau = 0.5, lambda = 1e-4))[["elapsed"]]
-t2 <- system.time(b2 <- quantreg::rq(y ~ X, tau = 0.5))[["elapsed"]]
-c(qr_fista = t1, rq = t2)
-max(abs(as.numeric(b1) - as.numeric(stats::coef(b2)[-1])))
+n <- 200; p <- 20
+X <- matrix(rnorm(n * p), n, p)
+y <- X[, 1] + rnorm(n)
+lam <- 0.05
+mb <- microbenchmark::microbenchmark(
+  fista = qr_fista(X, y, tau = 0.5, lambda = lam),
+  cpp = qr_fista_cpp(X, y, 0.5, lam),
+  quantreg = quantreg::rq.fit.lasso(X, y, tau = 0.5,
+                                     lambda = rep(2 * n * lam, p)),
+  times = 10
+)
+print(aggregate(time ~ expr, mb, function(z) round(median(z) / 1e6, 2)))
 ```
 
-上面的比较只是示意：$\lambda$ 很小时 `qr_fista` 的估计应当接近 `rq` 的精确解，
-而速度取决于维度和停止准则。
+### 5.3 与精确解的一致性
+
+```{r, eval = requireNamespace("quantreg", quietly = TRUE)}
+bf <- qr_fista(X, y, tau = 0.5, lambda = lam, iter = 5000, tol = 1e-10)
+bc <- qr_fista_cpp(X, y, 0.5, lam, iter = 5000, tol = 1e-10)
+bl <- as.numeric(quantreg::rq.fit.lasso(X, y, tau = 0.5,
+                                        lambda = rep(2 * n * lam, p))$coefficients)
+c(fista = max(abs(bf - bl)), cpp = max(abs(bc - bl)))
+```
+
+### 5.4 统计效率
+
+两者估计的是同一个 $\ell_1$ 惩罚分位数回归问题，只是求解方式不同；
+下面的小模拟比较与真实系数的 $\ell_2$ 误差：
+
+```{r, eval = requireNamespace("quantreg", quietly = TRUE)}
+set.seed(3)
+R <- 30
+e1 <- e2 <- numeric(R)
+for (r in seq_len(R)) {
+  d <- qr_simulate(n = 100, p = 10, s = 2)
+  b1 <- qr_fista(d$X, d$y, tau = 0.5, lambda = 0.05)
+  b2 <- as.numeric(quantreg::rq.fit.lasso(d$X, d$y, tau = 0.5,
+                                          lambda = rep(2 * nrow(d$X) * 0.05,
+                                                       ncol(d$X)))$coefficients)
+  e1[r] <- sqrt(sum((b1 - d$beta)^2))
+  e2[r] <- sqrt(sum((b2 - d$beta)^2))
+}
+c(fista = mean(e1), quantreg = mean(e2))
+```
+
+### 5.5 小结
+
+- **统计效率**：同一个目标函数下两者接近（上面的模拟几乎相同）；FISTA 的卷积平滑带来小的偏差，$h$ 越小越接近原问题的解。
+- **速度**：在 200×20 的小问题上，`quantreg` 的精确求解最快；FISTA 的 Rcpp 版比 R 版快，但仍慢于 `quantreg`。FISTA 的好处是每步简单、支持权重、方便接两阶段稳健化，而不是在小规模上更快。
+- **功能**：`qr_robust()` 与 `qr_debias()` 是已有 R 包里没有直接对应实现的部分。
 
 ## 6. 函数与依赖
 
